@@ -58,3 +58,11 @@ RCA Entry #2
 3) How it was found: Off the bat, using the open issues, i opened feed_service.py, found get_friends_listening_now, noticed the recent_threshold = timedelta(hours=24) constant at the top of the file and connected it to the seed data's own comments stating events "within the past 30 minutes" should count as listening now.
 4) The root cause: RECENT_THRESHOLD was set to 24 hours, so any listening event from up to a full day ago passed the listeningEvent.listened_at >= cutoff filter and was included in the "listening now" results, even though the feature is meant to represent live/real-time activity, not "sometime in the last day".
 5) Fix and side effect check - I changed RECENT_THRESHOLD to timedelta(minutes=30). This narrows the window to match the intended boundary. The previously-broken sale event (Nova's ~2 hour old event) no longer shows up.
+
+RCA Entry #3
+1) Issue #1: Listening streak keeps resetting
+2) How it was reproduced: I isolated update_listening_streak directly in a python script (not through the HTTP API). Simulating a user with last_listened_at on Saturday, July 4, 2026 and calling the function with now set to Sunday, July 5, 2026 — a clean 1-day gap. The streak dropped from 5 to 1 instead of incrementing to 6.
+3) How I found the root cause: I read update_listening_streak's docstring (which states the rule: "if the user listened yesterday, increment"), then found the actual elif condition included an extra clause not mentioned anywhere in that rule: and today.weekday() != 6. The mismatch between the intent pointed me to the root cause.
+4) Root cause:.weekday()== 6 means sunday, and when !=6 clause correctly detected 1-day gap, it fell through to the else branch and reset to 1 whenever today was a sunday.
+5) I removed "and today.weekday() !=6", leaving the increment condition as just days_since_last==1. This restores the documented rule because it no longer resets when its sunday. I verified, Sunday case now correctly increments, non-sunday case still works, same-day case still returns unchanged, and 3-day gap still resets to 1.
+
