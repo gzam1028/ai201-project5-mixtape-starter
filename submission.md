@@ -52,3 +52,9 @@ RCA Entry #1
 5) Fix and side effect: I added the If/Create_notification block. I verified via API testing that rating a song as a different user (darius rating nova's song) now produces a new notification with the correct sende, song title, and score in the body.
 
 
+RCA Entry #2
+1) Issue #2: Friends listening now shows people from yesterday
+2) How it was reproduced: Check darius's feed, since nova his friend has a listening event from 2 hours ago. Nova's event shows up in darius's 'Listening now' feed, right alongside simone's event from 21:58:41, nearly 2 horus apart, yet both presented as 'currently listening'.
+3) How it was found: Off the bat, using the open issues, i opened feed_service.py, found get_friends_listening_now, noticed the recent_threshold = timedelta(hours=24) constant at the top of the file and connected it to the seed data's own comments stating events "within the past 30 minutes" should count as listening now.
+4) The root cause: RECENT_THRESHOLD was set to 24 hours, so any listening event from up to a full day ago passed the listeningEvent.listened_at >= cutoff filter and was included in the "listening now" results, even though the feature is meant to represent live/real-time activity, not "sometime in the last day".
+5) Fix and side effect check - I changed RECENT_THRESHOLD to timedelta(minutes=30). This narrows the window to match the intended boundary. The previously-broken sale event (Nova's ~2 hour old event) no longer shows up.
