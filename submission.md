@@ -8,9 +8,47 @@ Song, which has the variables of id, title, artist, and all variables that a son
 ListeningEvent is for when a user begins to play a song, like when listened to, etc
 
 Rating, the USER rates the SONG with a SCORE at a certain TIME.
+    inside rating, there is a uniqueContraint that must make a given user can have at most one rating row for a given song. If it was rated again, the database would reject it. Possibly the reason for the crash for the notifications?
 
 Playlist, which was created by a USER at a certain TIME, and is potentially collaborative.
 
 Notification, where a USER recievs a notification with information at a certain time.
 
-playlist entries 
+playlist_entries is an association table that has position, added_by, added_at, so it can support orering and track who added which song, which makes them collaborative rather than a regular list.
+
+Friendships association table allows you to have Friends on the platform, and joins them on a table.
+
+song_tags table makes it so each song has an id, with many different tags, and all tags can be put to as many songs, many-to-many.
+
+Routes/
+
+songs.py
+    Search reads a parameter, that calls search_songs(query), and returns 400 if missing query
+
+    get_song_detail(song_id) from the <song_id> , it calls the get_song function from search_service.py. If it raises a ValueError, its turned into 404
+
+    Rate(song_id) reads the json of the POST request, validates they exist, then calls rate_song from notification_service.py, or else calls 400 error.
+        bit strange that rating logic is inside notification
+    
+    listen(song_id), that reads the json, validates,then calls the record_listening_event from streak_services.py
+
+    all of these parse the input, validate the presence, call the logic function, and then catch errors.
+
+from here, i figured that the problem #4 lives inside notification_service.py. 
+
+notification_service.py
+
+    add_to_playlist records that a user added a song to a playlist, and notifys the song's sharer. This has a special section towards the end of this function that calls create_notification and makes a notification.
+
+    rate_song saves a users rating for a song. It takes the user_ID, song_ID, and the score.
+        seeming missing the notification section, which could be the core of the bug. 
+            i took the basis of the notification inside add_to_playlist and added it to rate_song to give notifications.
+
+RCA Entry #1
+1) Issue #4: notified when a friend adds a song to playlist but not when they rate it
+2) How it was reproduced: rated "Midnight Drive" as darius (not the sharer nova), checked novas notifications before (1, unrelated) and after (still 1, missing rating notification).
+3) How i found it: My path was routes/songs.py-> notification_service.rate_song-> compared against add_to_playlist. The absence of create_notification call contrasted with its presence in the sibling function.
+4) The root cause: Rate_song saves the rating record, but never calls create_notification, so no notification row is ever created for the song's original sharer when someone rates their song.
+5) Fix and side effect: I added the If/Create_notification block. I verified via API testing that rating a song as a different user (darius rating nova's song) now produces a new notification with the correct sende, song title, and score in the body.
+
+
